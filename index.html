@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tura Servis API</title>
+  <meta name="description" content="Tura Servis REST API ve MCP başvuru belgesi: kimlik doğrulama, izinler, servis kaydı, müşteri, cihaz, tanım, ayar ve rapor uç noktaları; Ekip, Depo, Teklif ve Garanti, Ürün Takibi, Yerinde Servis ve Bakım eklentilerinin uç noktaları.">
+  <link rel="icon" href="favicon.png" type="image/png">
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; background: #fff; }
+    @media (prefers-color-scheme: dark) { body { background: #0f1115; } }
+  </style>
+</head>
+<body>
+  <script id="api-reference" data-url="openapi.json"></script>
+  <script>
+    document.getElementById('api-reference').dataset.configuration = JSON.stringify({
+      theme: 'default',
+      layout: 'modern',
+      hideClientButton: false,
+      defaultHttpClient: { targetKey: 'shell', clientKey: 'curl' },
+      metaData: { title: 'Tura Servis API' },
+    });
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.76.2"></script>
+</body>
+</html>
