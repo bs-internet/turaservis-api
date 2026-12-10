@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Tura Servis API",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "license": {
             "name": "AGPL-3.0-only",
             "url": "https://github.com/bs-internet/turaservis/blob/main/LICENSE"
