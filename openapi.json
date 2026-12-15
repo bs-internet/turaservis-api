@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Tura Servis API",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "license": {
             "name": "AGPL-3.0-only",
             "url": "https://github.com/bs-internet/turaservis/blob/main/LICENSE"
@@ -5363,6 +5363,18 @@
                                         "description": "Getirenin yakınlığı (ör. eşi, çalışanı).",
                                         "type": "string"
                                     },
+                                    "arrived_by_cargo": {
+                                        "description": "Cihaz kargoyla geldiyse true (getiren alanları yok sayılır).",
+                                        "type": "boolean"
+                                    },
+                                    "arrival_carrier_id": {
+                                        "description": "Kargoyla geldiyse firma kimliği (get_service_intake_options → carriers[].id; isteğe bağlı).",
+                                        "type": "string"
+                                    },
+                                    "arrival_tracking_number": {
+                                        "description": "Kargoyla geldiyse takip numarası (isteğe bağlı).",
+                                        "type": "string"
+                                    },
                                     "intake_note": {
                                         "description": "İç not (müşteriye görünmez).",
                                         "type": "string"
@@ -5385,7 +5397,7 @@
                 ],
                 "operationId": "get_service_intake_options",
                 "summary": "Servis kabul seçenekleri",
-                "description": "Servis kabulü için seçenekler: kategoriler, markalar, aksesuar önerileri, tanımlı arızalar / hasarlar, özel alanlar, ödeme yöntemleri, kalem türleri, KDV oranları, fiyat listesi (price_items). serial ile cihaz, customer_q ile müşteri arar (kabulden önce cihazın kayıtlı olup olmadığını buradan bakın).\n\nRota: `api.service.create` · izin: `panel.service.create` · MCP aracı: `get_service_intake_options`",
+                "description": "Servis kabulü için seçenekler: kategoriler, markalar, aksesuar önerileri, tanımlı arızalar / hasarlar, özel alanlar, kargo firmaları (carriers), ödeme yöntemleri, kalem türleri, KDV oranları, fiyat listesi (price_items). serial ile cihaz, customer_q ile müşteri arar (kabulden önce cihazın kayıtlı olup olmadığını buradan bakın).\n\nRota: `api.service.create` · izin: `panel.service.create` · MCP aracı: `get_service_intake_options`",
                 "parameters": [
                     {
                         "name": "serial",
@@ -5541,6 +5553,18 @@
                                         "description": "Getirenin yakınlığı.",
                                         "type": "string"
                                     },
+                                    "arrived_by_cargo": {
+                                        "description": "Cihaz kargoyla geldi mi (gönderilmezse kargo bilgisi değişmez).",
+                                        "type": "boolean"
+                                    },
+                                    "arrival_carrier_id": {
+                                        "description": "Kargo firmasının kimliği (carriers[].id).",
+                                        "type": "string"
+                                    },
+                                    "arrival_tracking_number": {
+                                        "description": "Geliş kargosunun takip numarası.",
+                                        "type": "string"
+                                    },
                                     "intake_note": {
                                         "description": "İç not.",
                                         "type": "string"
@@ -5620,7 +5644,7 @@
                 ],
                 "operationId": "deliver_service",
                 "summary": "Teslim et",
-                "description": "Hazır durumdaki cihazı teslim eder. Kalan borç varsa ya payment_amount + payment_method ile tahsil edin ya da unpaid=true ile \"sonra ödenecek\" işaretleyin.\n\nRota: `api.service.deliver` · izin: `panel.service.deliver` · MCP aracı: `deliver_service`",
+                "description": "Hazır durumdaki cihazı teslim eder: elden (method=hand) ya da kargoyla (method=cargo + carrier_id + tracking_number; müşteriye takip bağlantısı gider). Kalan borç varsa ya payment_amount + payment_method ile tahsil edin ya da unpaid=true ile \"sonra ödenecek\" işaretleyin.\n\nRota: `api.service.deliver` · izin: `panel.service.deliver` · MCP aracı: `deliver_service`",
                 "parameters": [
                     {
                         "name": "record",
@@ -5650,17 +5674,30 @@
                     }
                 },
                 "requestBody": {
-                    "required": true,
+                    "required": false,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "type": "object",
-                                "required": [
-                                    "recipient_name"
-                                ],
                                 "properties": {
+                                    "method": {
+                                        "description": "hand (elden, varsayılan) | cargo (kargoyla gönderim).",
+                                        "type": "string",
+                                        "enum": [
+                                            "hand",
+                                            "cargo"
+                                        ]
+                                    },
+                                    "carrier_id": {
+                                        "description": "Kargoda zorunlu: firma kimliği (list_carriers ya da get_service_intake_options → carriers).",
+                                        "type": "string"
+                                    },
+                                    "tracking_number": {
+                                        "description": "Kargoda zorunlu: takip numarası.",
+                                        "type": "string"
+                                    },
                                     "recipient_name": {
-                                        "description": "Teslim alan kişinin adı.",
+                                        "description": "Teslim alan kişinin adı (elden teslimde zorunlu; kargoda boşsa müşterinin adı).",
                                         "type": "string"
                                     },
                                     "recipient_phone": {
@@ -10279,6 +10316,363 @@
                 }
             }
         },
+        "/tools/definitions/carriers": {
+            "get": {
+                "tags": [
+                    "Tanımlamalar"
+                ],
+                "operationId": "list_carriers",
+                "summary": "Kargo firması listesi",
+                "description": "Tanımlamalar → Kargo firması: kayıtlar.\n\nRota: `api.tools.definitions.carriers.index` · izin: `panel.tools.definitions.carriers.index` · MCP aracı: `list_carriers`",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "Sayfa numarası.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Ok"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Tanımlamalar"
+                ],
+                "operationId": "create_carrier",
+                "summary": "Kargo firması ekle",
+                "description": "Kargo firması ekler.\n\nRota: `api.tools.definitions.carriers.store` · izin: `panel.tools.definitions.carriers.store` · MCP aracı: `create_carrier`",
+                "responses": {
+                    "201": {
+                        "$ref": "#/components/responses/Ok"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "name"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "description": "Firma adı (ör. Yurtiçi Kargo).",
+                                        "type": "string"
+                                    },
+                                    "tracking_url": {
+                                        "description": "Takip bağlantısı; {code} takip numarasının yeri (ör. https://firma.com/takip?no={code}).",
+                                        "type": "string"
+                                    },
+                                    "status": {
+                                        "description": "active | passive (yeni kayıt varsayılan pasif).",
+                                        "type": "string",
+                                        "enum": [
+                                            "active",
+                                            "passive"
+                                        ]
+                                    },
+                                    "sort_order": {
+                                        "description": "Sıra.",
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/tools/definitions/carriers/deleted": {
+            "get": {
+                "tags": [
+                    "Tanımlamalar"
+                ],
+                "operationId": "list_deleted_carriers",
+                "summary": "Silinmiş: Kargo firması",
+                "description": "Silinmiş (geri alınabilir) Kargo firması kayıtları.\n\nRota: `api.tools.definitions.carriers.deleted` · izin: `panel.tools.definitions.carriers.deleted` · MCP aracı: `list_deleted_carriers`",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "Sayfa numarası.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Ok"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    }
+                }
+            }
+        },
+        "/tools/definitions/carriers/deleted/{carrier}": {
+            "patch": {
+                "tags": [
+                    "Tanımlamalar"
+                ],
+                "operationId": "restore_carrier",
+                "summary": "Kargo firması geri al",
+                "description": "Silinmiş Kargo firması kaydını geri alır.\n\nRota: `api.tools.definitions.carriers.restore` · izin: `panel.tools.definitions.carriers.restore` · MCP aracı: `restore_carrier`",
+                "parameters": [
+                    {
+                        "name": "carrier",
+                        "in": "path",
+                        "required": true,
+                        "description": "Kargo firmasının kimliği (UUID).",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Ok"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Tanımlamalar"
+                ],
+                "operationId": "force_delete_carrier",
+                "summary": "Kargo firması kalıcı sil",
+                "description": "Silinmiş Kargo firması kaydını kalıcı olarak siler (geri alınamaz).\n\nRota: `api.tools.definitions.carriers.force-delete` · izin: `panel.tools.definitions.carriers.force-delete` · MCP aracı: `force_delete_carrier`",
+                "parameters": [
+                    {
+                        "name": "carrier",
+                        "in": "path",
+                        "required": true,
+                        "description": "Kargo firmasının kimliği (UUID).",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Ok"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    }
+                }
+            }
+        },
+        "/tools/definitions/carriers/{carrier}": {
+            "put": {
+                "tags": [
+                    "Tanımlamalar"
+                ],
+                "operationId": "update_carrier",
+                "summary": "Kargo firması güncelle",
+                "description": "Kargo firması günceller.\n\nRota: `api.tools.definitions.carriers.update` · izin: `panel.tools.definitions.carriers.update` · MCP aracı: `update_carrier`",
+                "parameters": [
+                    {
+                        "name": "carrier",
+                        "in": "path",
+                        "required": true,
+                        "description": "Kargo firmasının kimliği (UUID).",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Ok"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "name"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "description": "Firma adı (ör. Yurtiçi Kargo).",
+                                        "type": "string"
+                                    },
+                                    "tracking_url": {
+                                        "description": "Takip bağlantısı; {code} takip numarasının yeri (ör. https://firma.com/takip?no={code}).",
+                                        "type": "string"
+                                    },
+                                    "status": {
+                                        "description": "active | passive (yeni kayıt varsayılan pasif).",
+                                        "type": "string",
+                                        "enum": [
+                                            "active",
+                                            "passive"
+                                        ]
+                                    },
+                                    "sort_order": {
+                                        "description": "Sıra.",
+                                        "type": "integer"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Tanımlamalar"
+                ],
+                "operationId": "delete_carrier",
+                "summary": "Kargo firması sil",
+                "description": "Kargo firması siler (geri alınabilir).\n\nRota: `api.tools.definitions.carriers.destroy` · izin: `panel.tools.definitions.carriers.destroy` · MCP aracı: `delete_carrier`",
+                "parameters": [
+                    {
+                        "name": "carrier",
+                        "in": "path",
+                        "required": true,
+                        "description": "Kargo firmasının kimliği (UUID).",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Ok"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    }
+                }
+            }
+        },
+        "/tools/definitions/carriers/{carrier}/status": {
+            "patch": {
+                "tags": [
+                    "Tanımlamalar"
+                ],
+                "operationId": "toggle_carrier_status",
+                "summary": "Kargo firması aç / kapa",
+                "description": "Aktifse pasifleştirir, pasifse aktifleştirir. Varsayılan seçili kayıt pasifleştirilemez.\n\nRota: `api.tools.definitions.carriers.status` · izin: `panel.tools.definitions.carriers.status` · MCP aracı: `toggle_carrier_status`",
+                "parameters": [
+                    {
+                        "name": "carrier",
+                        "in": "path",
+                        "required": true,
+                        "description": "Kargo firmasının kimliği (UUID).",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "$ref": "#/components/responses/Ok"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Invalid"
+                    }
+                }
+            }
+        },
         "/tools/definitions/countries": {
             "get": {
                 "tags": [
@@ -13443,7 +13837,7 @@
                     "Ürün Takibi"
                 ],
                 "operationId": "urun_list_sales",
-                "summary": "Satışlar",
+                "summary": "Satılan ürünler",
                 "description": "Satılan seriler: ürün, müşteri, satış tarihi, garanti bitişi ve durumu (seri, belge no, ürün ya da müşteriyle arar).\n\nRota: `api.urun.sales.index` · izin: `panel.urun.sales.index` · MCP aracı: `urun_list_sales`",
                 "parameters": [
                     {
@@ -13520,7 +13914,7 @@
                     "Ürün Takibi"
                 ],
                 "operationId": "urun_create_sale",
-                "summary": "Satış kaydet",
+                "summary": "Satılan ürün ekle",
                 "description": "Satılan seriyi kaydeder. Garanti bitişi boşsa ürünün süresinden hesaplanır; aynı seri numaralı cihaz varsa ona bağlanır.\n\nRota: `api.urun.sales.store` · izin: `panel.urun.sales.store` · MCP aracı: `urun_create_sale`",
                 "responses": {
                     "201": {
@@ -13592,7 +13986,7 @@
                     "Ürün Takibi"
                 ],
                 "operationId": "urun_import_sales",
-                "summary": "Satışları içe aktar",
+                "summary": "Satılan ürünleri içe aktar",
                 "description": "Satılan serileri toplu ekler / günceller. Sütunlar: Seri no, Ürün kodu, Satış tarihi, Garanti bitişi, Belge no, Müşteri (e-posta / telefon / müşteri kodu). Önce preview: true ile deneyin.\n\nRota: `api.urun.sales.import.store` · izin: `panel.urun.sales.import.store` · MCP aracı: `urun_import_sales`",
                 "responses": {
                     "201": {
@@ -13646,8 +14040,8 @@
                     "Ürün Takibi"
                 ],
                 "operationId": "urun_get_sale_import_options",
-                "summary": "Satış içe aktarma sütunları",
-                "description": "Satış içe aktarmasının sütunları ve kuralları.\n\nRota: `api.urun.sales.import.create` · izin: `panel.urun.sales.import.create` · MCP aracı: `urun_get_sale_import_options`",
+                "summary": "Satılan ürün içe aktarma sütunları",
+                "description": "Satılan ürün içe aktarmasının sütunları ve kuralları.\n\nRota: `api.urun.sales.import.create` · izin: `panel.urun.sales.import.create` · MCP aracı: `urun_get_sale_import_options`",
                 "responses": {
                     "200": {
                         "$ref": "#/components/responses/Ok"
@@ -13673,8 +14067,8 @@
                     "Ürün Takibi"
                 ],
                 "operationId": "urun_update_sale",
-                "summary": "Satışı güncelle",
-                "description": "Satışı günceller (bütün alanlar gönderilir).\n\nRota: `api.urun.sales.update` · izin: `panel.urun.sales.update` · MCP aracı: `urun_update_sale`",
+                "summary": "Satılan ürünü güncelle",
+                "description": "Satılan ürün kaydını günceller (bütün alanlar gönderilir).\n\nRota: `api.urun.sales.update` · izin: `panel.urun.sales.update` · MCP aracı: `urun_update_sale`",
                 "parameters": [
                     {
                         "name": "sale",
@@ -13754,8 +14148,8 @@
                     "Ürün Takibi"
                 ],
                 "operationId": "urun_delete_sale",
-                "summary": "Satışı sil",
-                "description": "Satış kaydını siler.\n\nRota: `api.urun.sales.destroy` · izin: `panel.urun.sales.destroy` · MCP aracı: `urun_delete_sale`",
+                "summary": "Satılan ürünü sil",
+                "description": "Satılan ürün kaydını siler.\n\nRota: `api.urun.sales.destroy` · izin: `panel.urun.sales.destroy` · MCP aracı: `urun_delete_sale`",
                 "parameters": [
                     {
                         "name": "sale",
